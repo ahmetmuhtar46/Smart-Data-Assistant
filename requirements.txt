@@ -1,6 +1,8 @@
 streamlit
 pandas
-scikit-learn
+numpy
 plotly
-statsmodels
+scikit-learn
 google-generativeai
+pmdarima
+openpyxl
