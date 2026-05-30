@@ -93,16 +93,24 @@ def calculate_data_health(df):
     return score, penalties
 
 
-
 # --- 1. Veri Yükleme Modülü ---
 def initialize_data():
-    st.title("📊 Data Analysis and Visualization Platform")
-    st.write("Welcome! Please upload your dataset to begin analysis.")
+    st.title("📊 Smart Data Assistant")
+    st.markdown("""
+    **Welcome to the Data Analysis and Machine Learning Platform.**
+
+    This platform allows you to clean, visualize, and build predictive models from your dataset without writing code. Follow these steps to get started:
+
+    1. **Upload Data:** Drag and drop your `.csv` or `.xlsx` file into the area below.
+    2. **Clean Data:** Navigate to the *Data Cleaning* tab in the left sidebar to handle missing or outlier values.
+    3. **Analyze & Model:** Perform Machine Learning, Time Series, or AI-powered analysis on your cleaned dataset.
+    """)
+    st.divider()
 
     # File uploader
     # sadece csv ve xlsx istediğimiz için typeda onları belirterek fonksiyonu kısıtladık.
     # ilerde  accept_multiple_files eklenebilir buraya
-    uploaded_file = st.file_uploader("Choose a data file", type=["csv", "xlsx"])
+    uploaded_file = st.file_uploader("Choose a data file to work with:", type=["csv", "xlsx"])
 
     if uploaded_file is not None:
         try:
@@ -114,13 +122,13 @@ def initialize_data():
                 df = load_data(uploaded_file, uploaded_file.name)
                 st.session_state['current_data'] = df
                 st.session_state['last_uploaded_file'] = file_id
-                st.success(f"Yeni veri seti ({uploaded_file.name}) başarıyla yüklendi!")
+                st.success(f"New dataset ({uploaded_file.name}) loaded successfully!")
             else:
-                st.success("Mevcut veri seti kullanımda.")
+                st.success("Current dataset is in use.")
 
             return True
         except Exception as e:
-            st.error(f"An error occurred reading the file: {e}")
+            st.error(f"An error occurred while reading the file: {e}")
             return False
     return False
 
@@ -292,36 +300,64 @@ def data_exploration_and_cleaning():
         st.success("✨ Kopya satır bulunmuyor.")
 
 
-
+# --- 3. Yan Menü (Sidebar) Filtreleme ---
 # --- 3. Yan Menü (Sidebar) Filtreleme ---
 def sidebar_filtering():
     df = st.session_state['current_data']
     st.sidebar.header("🎯 Advanced Filtering")
     st.sidebar.write("Filter your data dynamically:")
 
+    # --- 1. SATIR (ROW) FİLTRELEME ---
+    st.sidebar.markdown("1. Row Filtering ")
+    total_rows = len(df)
+
+    # Kullanıcı başlangıç ve bitiş satırını (index) seçer
+    row_range = st.sidebar.slider(
+        "Select Row Range (Start - End):",
+        min_value=0,
+        max_value=total_rows,
+        value=(0, total_rows),
+        step=10 if total_rows > 100 else 1,
+        help="Büyük veri setlerinde performansı artırmak için satır aralığını daraltabilirsiniz."
+    )
+
+    # Veriyi seçilen satır aralığına göre kırp
+    df_filtered = df.iloc[row_range[0]:row_range[1]]
+
+    # --- 2. SÜTUN (DEĞER) FİLTRELEME (ÇOKLU SEÇİM) ---
+    st.sidebar.markdown("2. Value Filtering ")
+
     # tolist() elde ettiğimiz pandas indexi python listesine çevirdi
-    numeric_columns = df.select_dtypes(include=np.number).columns.tolist()
+    numeric_columns = df_filtered.select_dtypes(include=np.number).columns.tolist()
 
     # sayısal sütun yoksa filtreme menüsünü hiç göstermemesi için ife soktuk.
     if numeric_columns:
-        filter_column = st.sidebar.selectbox("Select column to filter by:", numeric_columns)
+        # BURASI DEĞİŞTİ: Artık tek seçim (selectbox) yerine çoklu seçim (multiselect) var
+        selected_filter_cols = st.sidebar.multiselect(
+            "Select numeric columns to filter:",
+            numeric_columns,
+            help="Aynı anda birden fazla sütunu seçerek üst üste filtreleme yapabilirsiniz."
+        )
 
-        min_val = float(df[filter_column].min())   # ikisininde veri tipi aynı olması gerekiyor o yüzden float() ile floata çevirdik.
-        max_val = float(df[filter_column].max())
+        # Seçilen HER BİR sütun için ayrı bir slider oluştur ve veriyi kümülatif olarak daralt
+        for filter_column in selected_filter_cols:
+            min_val = float(df_filtered[
+                                filter_column].min())  # ikisininde veri tipi aynı olması gerekiyor o yüzden float() ile floata çevirdik.
+            max_val = float(df_filtered[filter_column].max())
 
-        if min_val < max_val:  # sütundaki tüm değerlerin farklı olup olmadığına bakıldı
-            selected_range = st.sidebar.slider(     #kaydırıcı oluşturuldu.
-                f"Select range for {filter_column}:",
-                min_val, max_val, (min_val, max_val)       #selectedrange[0] ve selectedrange[1] burda atanıyor
-            )
+            if min_val < max_val:  # sütundaki tüm değerlerin farklı olup olmadığına bakıldı
+                selected_range = st.sidebar.slider(  # kaydırıcı oluşturuldu.
+                    f"Range for {filter_column}:",
+                    min_val, max_val, (min_val, max_val)  # selectedrange[0] ve selectedrange[1] burda atanıyor
+                )
 
-            df_filtered = df[(df[filter_column] >= selected_range[0]) & (df[filter_column] <= selected_range[1])]
-            st.sidebar.success(f"Data filtered! Showing {df_filtered.shape[0]} rows.")
-            return df_filtered
-        else:
-            st.sidebar.info("Selected column has only one unique value.")
-            return df
-    return df
+                # Her döngüde veriyi bir önceki filtrenin üzerine ekleyerek daraltıyoruz
+                df_filtered = df_filtered[(df_filtered[filter_column] >= selected_range[0]) & (
+                            df_filtered[filter_column] <= selected_range[1])]
+
+    # Kullanıcıya güncel durumu bildir
+    st.sidebar.success(f"✅ Active Data: {len(df_filtered)} / {total_rows} rows.")
+    return df_filtered
 
 
 # --- 4. Veri Dışa Aktarma Modülü ---
@@ -355,6 +391,12 @@ def visualization_module(df):
     if df.empty:
         st.error("No data available to plot based on the current filter!")
         return
+
+    if len(df) > 1000:
+        st.info(
+            f"💡 Dataset has {len(df)} rows. Large datasets can make charts unreadable. You can limit the rows below.")
+        row_limit = st.slider("Max rows to display:", min_value=50, max_value=len(df), value=1000, step=50)
+        df = df.head(row_limit)
 
     columns = df.columns.tolist()
 
@@ -927,6 +969,15 @@ def time_series_module(df):
         # Geleceğe dönük kaç adım tahmin edileceğini seçtiren slider
         forecast_steps = st.slider("How many future steps to forecast?", min_value=1, max_value=50, value=10)
 
+        # --- MEVSİMSELLİK ARAYÜZÜ ---
+        st.markdown("### ⚙️ Model Parameters")
+        use_seasonality = st.checkbox("Use Seasonality (Slower, but captures fluctuating trends)", value=True)
+        seasonality_m = 1
+        if use_seasonality:
+            seasonality_m = st.number_input("Seasonality Period (e.g., 7 for Weekly, 12 for Monthly)", min_value=2,
+                                            max_value=30, value=7)
+        st.divider()
+
         if st.button("Generate Forecast"):
             try:
                 # Veriyi izole et ve NaN değerleri temizle
@@ -940,9 +991,14 @@ def time_series_module(df):
                 with st.spinner(" Training Auto-ARIMA model... Optimizing parameters (this might take a few seconds)."):
 
                     # Eski sabit order=(5,1,0) yerine pmdarima ile en iyi p,d,q değerlerini otomatik buluyoruz
-                    model = pm.auto_arima(y, seasonal=False, stepwise=True, suppress_warnings=True,
-                                          error_action="ignore")
-
+                    model = pm.auto_arima(
+                        y,
+                        seasonal=use_seasonality,
+                        m=seasonality_m if use_seasonality else 1,
+                        stepwise=True,
+                        suppress_warnings=True,
+                        error_action="ignore"
+                    )
                     # Geleceği tahmin et (pmdarima'da forecast yerine predict(n_periods) kullanılır)
                     forecast = model.predict(n_periods=forecast_steps)
 
